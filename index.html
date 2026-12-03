@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<title>Portal de Treinos</title>
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Sans:wght@400;500;700&family=JetBrains+Mono&family=Syne:wght@600;800&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<style>
+:root{--bg:#0a0a0f;--card:#14141e;--surf:#181820;--bd:#2a2a38;--tx:#eee;--mu:#8a8a9c;--r:#ff3d3d;--o:#ff8c00;--g:#00e676;--b:#5c9eff}
+body.light{--bg:#f4f4f7;--card:#fff;--surf:#ececf2;--bd:#d8d8e2;--tx:#14141e;--mu:#666}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font-family:'DM Sans',sans-serif}
+header{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;gap:12px;align-items:center;padding:10px 16px;background:var(--surf);border-bottom:1px solid var(--bd)}
+.logo{font-family:'Bebas Neue';font-size:26px;letter-spacing:1px;color:var(--r)}
+nav{display:flex;gap:4px;flex:1;overflow-x:auto}
+nav button,.btn{background:none;border:1px solid transparent;color:var(--mu);padding:8px 12px;border-radius:6px;cursor:pointer;font:inherit}
+nav button.on{color:var(--tx);border-color:var(--r)}
+.btn{background:var(--r);color:#fff;border:0;font-weight:700}.btn.alt{background:var(--surf);color:var(--tx);border:1px solid var(--bd)}
+.mono,td,.kpi b{font-family:'JetBrains Mono',monospace}
+.badge{font-size:12px;padding:3px 8px;border:1px solid var(--bd);border-radius:20px}
+#cd{font-family:'Bebas Neue';font-size:20px;color:var(--o)}
+main{max-width:1200px;margin:auto;padding:16px}h2{font-family:'Syne';margin:8px 0 12px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.kpi,.card{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:12px}
+.kpi b{display:block;font-family:'Bebas Neue';font-size:30px;color:var(--o);font-weight:400}.kpi span{color:var(--mu);font-size:12px}
+.charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:12px;margin-top:12px}
+.bar{height:10px;background:var(--surf);border-radius:6px;overflow:hidden}.bar i{display:block;height:100%;background:var(--g)}
+table{width:100%;border-collapse:collapse;font-size:13px}th,td{padding:7px;border-bottom:1px solid var(--bd);text-align:left}th{color:var(--mu);font-weight:500}
+.wrap{overflow-x:auto}
+form{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+label{font-size:12px;color:var(--mu);display:flex;flex-direction:column;gap:4px}
+input,select,textarea{background:var(--surf);color:var(--tx);border:1px solid var(--bd);border-radius:6px;padding:8px;font:inherit}
+.full{grid-column:1/-1}.hide{display:none!important}
+#login{max-width:340px;margin:12vh auto;display:flex;flex-direction:column;gap:10px;padding:16px}
+.warn{color:var(--o)}.ok{color:var(--g)}.bad{color:var(--r)}
+</style></head><body>
+<!-- Configure aqui: -->
+<script>const SUPABASE_URL='https://wdbhanutgcisjvmmsofz.supabase.co',SUPABASE_ANON_KEY='sb_publishable_pU8kJIwXYcqBYaXZwuYmwg_r32Cwruv';</script>
+
+<section id="login"><div class="logo">PORTAL DE TREINOS</div>
+<input id="em" type="email" placeholder="E-mail"><input id="pw" type="password" placeholder="Senha">
+<button class="btn" onclick="login()">Entrar</button><div id="lerr" class="bad"></div></section>
+
+<div id="app" class="hide">
+<header><div class="logo">TREINOS</div>
+<nav id="nav"></nav><span id="cd"></span><span class="badge" id="role"></span>
+<button class="btn alt" onclick="document.body.classList.toggle('light')">🌙/🌕</button>
+<button class="btn alt" onclick="sb.auth.signOut().then(()=>location.reload())">Sair</button></header>
+<main>
+<div id="t-dash"></div><div id="t-ana" class="hide"></div><div id="t-plan" class="hide"></div>
+<div id="t-new" class="hide"></div><div id="t-hist" class="hide"></div>
+</main></div>
+
+<script>
+const sb=supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY);
+let me,D={cycles:[],pres:[],done:[]},charts={},tab='dash';
+const $=id=>document.getElementById(id);
+const sec=t=>{if(!t)return 0;const p=t.split(':').map(Number);return p.length==3?p[0]*3600+p[1]*60+p[2]:p[0]*60+p[1]};
+const hms=s=>{s=Math.round(s);const h=Math.floor(s/3600),m=Math.floor(s%3600/60);return(h?h+':'+String(m).padStart(2,'0'):m)+':'+String(s%60).padStart(2,'0')};
+const mmss=s=>{s=Math.round(s);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
+const avg=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:0;
+const isCoach=()=>me.role==='coach';
+const ZONES={Z1:'Recuperação',Z2:'Aeróbico leve',Z3:'Ritmo',Z4:'Limiar',Z5:'VO2 máx'};
+
+async function login(){
+  const{error}=await sb.auth.signInWithPassword({email:$('em').value,password:$('pw').value});
+  if(error)$('lerr').textContent='E-mail ou senha incorretos.';else init();
+}
+async function init(){
+  const{data:{session}}=await sb.auth.getSession();if(!session)return;
+  const{data}=await sb.from('profiles').select('*').eq('id',session.user.id).single();
+  if(!data){$('lerr').textContent='Perfil não cadastrado. Veja o fim do schema.sql.';return}
+  me=data;$('login').classList.add('hide');$('app').classList.remove('hide');
+  $('role').textContent=isCoach()?'👨‍🏫 TREINADOR':'🏃 ATLETA';
+  const tabs=[['dash','Dashboard'],['ana','Análise'],['plan','Planilha'],['new','Novo treino'],['hist','Histórico']];
+  $('nav').innerHTML=tabs.map(([k,v])=>`<button data-k="${k}" onclick="go('${k}')">${v}</button>`).join('');
+  await load();go('dash');
+}
+async function load(){
+  const[c,p,d]=await Promise.all([sb.from('races_cycles').select('*').order('race_date'),
+    sb.from('prescribed_workouts').select('*').order('scheduled_date'),
+    sb.from('completed_workouts').select('*').order('workout_date')]);
+  D={cycles:c.data||[],pres:p.data||[],done:d.data||[]};
+  const a=D.cycles.find(x=>x.is_active);
+  $('cd').textContent=a&&a.race_date?`${a.title}: ${Math.max(0,Math.ceil((new Date(a.race_date)-new Date())/864e5))} dias`:'';
+}
+function go(k){tab=k;
+  document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.k==k));
+  ['dash','ana','plan','new','hist'].forEach(x=>$('t-'+x).classList.toggle('hide',x!=k));
+  ({dash,ana,plan,new:newT,hist})[k]();
+}
+function chart(id,cfg){if(charts[id])charts[id].destroy();
+  cfg.options={responsive:true,plugins:{legend:{labels:{color:'#999'}}},scales:cfg.type=='doughnut'?{}:{x:{ticks:{color:'#999'}},y:{ticks:{color:'#999'}}},...cfg.options};
+  charts[id]=new Chart($(id),cfg)}
+const cv=(id,t)=>`<div class="card"><b>${t}</b><canvas id="${id}"></canvas></div>`;
+
+/* ---------- Dashboard ---------- */
+function dash(){
+  const d=D.done,km=d.map(x=>+x.actual_km),secs=d.map(x=>sec(x.actual_time)),pc=d.map(x=>sec(x.actual_pace)).filter(Boolean);
+  const hr=d.map(x=>x.actual_hr_avg).filter(Boolean),rpe=d.map(x=>x.actual_rpe).filter(Boolean);
+  const totK=km.reduce((a,b)=>a+b,0),totS=secs.reduce((a,b)=>a+b,0);
+  const K=[['Treinos',d.length],['Pace médio',totK?mmss(totS/totK):'-'],['Melhor pace',pc.length?mmss(Math.min(...pc)):'-'],['Pior pace',pc.length?mmss(Math.max(...pc)):'-'],
+    ['Menor dist.',km.length?Math.min(...km).toFixed(1):'-'],['Maior dist.',km.length?Math.max(...km).toFixed(1):'-'],['Média dist.',avg(km).toFixed(1)],
+    ['KM totais',totK.toFixed(1)],['Tempo total',hms(totS)],['FC média',hr.length?Math.round(avg(hr))+' bpm':'-'],['RPE médio',rpe.length?avg(rpe).toFixed(1):'-']];
+  const a=D.cycles.find(x=>x.is_active),alvo=a?.target_distance_km||42.195,mx=km.length?Math.max(...km):0;
+  $('t-dash').innerHTML=`<h2>Dashboard</h2><div class="grid">${K.map(([l,v])=>`<div class="kpi"><b>${v}</b><span>${l}</span></div>`).join('')}</div>
+  <div class="card" style="margin-top:12px"><span class="mono">Maior longão: ${mx.toFixed(1)} / ${alvo} km</span><div class="bar"><i style="width:${Math.min(100,mx/alvo*100)}%"></i></div></div>
+  <div class="charts">${cv('c1','Km por treino')}${cv('c2','Pace médio')}${cv('c3','Volume acumulado')}${cv('c4','Km por mês')}${cv('c5','Distribuição por zona (km)')}${cv('c6','RPE e FC média')}</div>`;
+  const lb=d.map(x=>x.workout_date.slice(5));let acc=0;
+  chart('c1',{type:'bar',data:{labels:lb,datasets:[{label:'km',data:km,backgroundColor:'#ff3d3d'}]}});
+  chart('c2',{type:'line',data:{labels:lb,datasets:[{label:'min/km',data:d.map(x=>sec(x.actual_pace)/60),borderColor:'#5c9eff'}]}});
+  chart('c3',{type:'line',data:{labels:lb,datasets:[{label:'km acum.',data:km.map(k=>acc+=k),borderColor:'#00e676',fill:true}]}});
+  const m={};d.forEach(x=>m[x.workout_date.slice(0,7)]=(m[x.workout_date.slice(0,7)]||0)+ +x.actual_km);
+  chart('c4',{type:'bar',data:{labels:Object.keys(m),datasets:[{label:'km',data:Object.values(m),backgroundColor:'#ff8c00'}]}});
+  const z={Z1:0,Z2:0,Z3:0,Z4:0,Z5:0};d.forEach(x=>{if(z[x.actual_zone]!=null)z[x.actual_zone]+= +x.actual_km});
+  chart('c5',{type:'doughnut',data:{labels:Object.keys(z).map(k=>k+' '+ZONES[k]),datasets:[{data:Object.values(z),backgroundColor:['#5c9eff','#00e676','#ffd54f','#ff8c00','#ff3d3d']}]}});
+  chart('c6',{type:'line',data:{labels:lb,datasets:[{label:'RPE',data:d.map(x=>x.actual_rpe),borderColor:'#ff3d3d',yAxisID:'y'},{label:'FC média',data:d.map(x=>x.actual_hr_avg),borderColor:'#5c9eff',yAxisID:'y1'}]},
+    options:{scales:{y:{position:'left',ticks:{color:'#999'}},y1:{position:'right',grid:{display:false},ticks:{color:'#999'}},x:{ticks:{color:'#999'}}}}});
+}
+
+/* ---------- Análise ---------- */
+function pairs(){return D.done.filter(x=>x.prescribed_workout_id).map(x=>({d:x,p:D.pres.find(p=>p.id==x.prescribed_workout_id)})).filter(x=>x.p)}
+function ana(){
+  const P=pairs(),tk=P.reduce((s,x)=>s+ +x.p.target_km,0),ak=P.reduce((s,x)=>s+ +x.d.actual_km,0);
+  const zOk=P.filter(x=>x.p.target_zone&&x.p.target_zone===x.d.actual_zone).length;
+  const dr=P.filter(x=>x.p.target_rpe&&x.d.actual_rpe).map(x=>x.d.actual_rpe-x.p.target_rpe);
+  const dh=P.filter(x=>x.p.target_hr_avg&&x.d.actual_hr_avg).map(x=>x.d.actual_hr_avg-x.p.target_hr_avg);
+  const diag=[];
+  if(dr.length>=3&&avg(dr)>=1)diag.push(['warn',`RPE realizado ${avg(dr).toFixed(1)} pontos acima do prescrito em média: possível fadiga. Considere reduzir carga.`]);
+  if(dh.length>=3&&avg(dh)>5)diag.push(['warn',`FC média ${Math.round(avg(dh))} bpm acima do alvo: treinos feitos acima da zona planejada.`]);
+  if(tk&&ak/tk<0.85)diag.push(['bad',`Aderência de volume em ${(ak/tk*100).toFixed(0)}%: o atleta está executando menos que o prescrito.`]);
+  if(!diag.length)diag.push(['ok',P.length?'Execução dentro do prescrito.':'Ainda não há treinos vinculados a prescrições para comparar.']);
+  $('t-ana').innerHTML=`<h2>Análise</h2><div class="grid">
+  <div class="kpi"><b>${tk?(ak/tk*100).toFixed(0)+'%':'-'}</b><span>Aderência de volume</span></div>
+  <div class="kpi"><b>${P.length?(zOk/P.length*100).toFixed(0)+'%':'-'}</b><span>Aderência de zona</span></div>
+  <div class="kpi"><b>${dr.length?(avg(dr)>0?'+':'')+avg(dr).toFixed(1):'-'}</b><span>Desvio de RPE</span></div></div>
+  <div class="charts">${cv('a1','Km prescrito × executado')}<div class="card"><b>Diagnóstico</b>${diag.map(([c,t])=>`<p class="${c}">${t}</p>`).join('')}</div></div>`;
+  chart('a1',{type:'bar',data:{labels:P.map(x=>x.d.workout_date.slice(5)),datasets:[{label:'Prescrito',data:P.map(x=>+x.p.target_km),backgroundColor:'#5c9eff'},{label:'Executado',data:P.map(x=>+x.d.actual_km),backgroundColor:'#00e676'}]}});
+}
+
+/* ---------- Planilha ---------- */
+function plan(){
+  const rows=D.pres.map(p=>{const d=D.done.find(x=>x.prescribed_workout_id==p.id);
+    let st='Pendente';if(d){const r=d.actual_km/p.target_km;st=r<.9?'Abaixo':r>1.1?'Acima':'Concluído'}
+    return `<tr><td>${p.scheduled_date}${p.week_number?' (S'+p.week_number+')':''}</td><td>${p.phase||''}</td><td>${p.workout_type||''}</td>
+    <td>${p.target_km||''} km | ${p.target_pace||''} | ${p.target_hr_avg||'-'}/${p.target_hr_max||'-'} | ${p.target_zone||''} | RPE ${p.target_rpe||'-'}</td>
+    <td>${d?`${d.actual_km} km | ${d.actual_pace||''} | ${d.actual_hr_avg||'-'}/${d.actual_hr_max||'-'} | ${d.actual_zone||''} | RPE ${d.actual_rpe||'-'}`:'-'}</td>
+    <td>${d?(d.actual_km-p.target_km).toFixed(1):'-'}</td><td>${st}</td>
+    <td>${!d?`<button class="btn alt" onclick="linkPres('${p.id}')">Registrar execução</button>`:''}
+    ${isCoach()?`<button class="btn alt" onclick="delRow('prescribed_workouts','${p.id}')">Excluir</button>`:''}</td></tr>`}).join('');
+  $('t-plan').innerHTML=`<h2>Planilha</h2>${isCoach()?`<button class="btn" onclick="go('new')">+ Prescrever treino</button> <button class="btn alt" onclick="cycleForm()">⚙️ Configurar prova/ciclo</button>`:''}
+  <div id="cyc"></div><div class="card wrap" style="margin-top:12px"><table><tr><th>Data</th><th>Fase</th><th>Tipo</th><th>Prescrito (km | pace | FC | zona | RPE)</th><th>Realizado</th><th>Desvio km</th><th>Status</th><th></th></tr>${rows||'<tr><td colspan=8>Nenhum treino prescrito ainda.</td></tr>'}</table></div>`;
+}
+function cycleForm(){$('cyc').innerHTML=`<form class="card" style="margin-top:12px" onsubmit="saveCycle(event)">
+  <label>Título<input name="title" required></label><label>Data da prova<input name="race_date" type="date"></label>
+  <label>Distância alvo (km)<input name="target_distance_km" type="number" step="0.001"></label>
+  <label>Ativa?<select name="is_active"><option value="true">Sim</option><option value="false">Não</option></select></label>
+  <button class="btn">Salvar prova/ciclo</button></form>`}
+async function saveCycle(e){e.preventDefault();const f=Object.fromEntries(new FormData(e.target));
+  f.is_active=f.is_active=='true';f.race_date=f.race_date||null;f.target_distance_km=f.target_distance_km||null;
+  if(f.is_active)await sb.from('races_cycles').update({is_active:false}).eq('is_active',true);
+  const{error}=await sb.from('races_cycles').insert(f);if(error)return alert(error.message);await load();go('plan')}
+async function delRow(t,id){if(!confirm('Excluir?'))return;const{error}=await sb.from(t).delete().eq('id',id);if(error)alert(error.message);await load();go(tab)}
+
+/* ---------- Novo treino ---------- */
+let mode='free',linkId=null;
+function linkPres(id){mode='link';linkId=id;go('new')}
+function newT(){
+  const opts=isCoach()?[['presc','📋 Prescrever treino (meta)'],['free','🏃 Lançar treino realizado']]:[['link','🔗 Vincular a treino prescrito'],['free','🏃 Lançar treino livre']];
+  if(!opts.some(o=>o[0]==mode))mode=opts[1][0];
+  const zsel=`<select name="zone"><option value="">-</option>${Object.entries(ZONES).map(([k,v])=>`<option value="${k}">${k} ${v}</option>`).join('')}</select>`;
+  const pend=D.pres.filter(p=>!D.done.some(x=>x.prescribed_workout_id==p.id));
+  $('t-new').innerHTML=`<h2>Novo treino</h2><p>${opts.map(([k,v])=>`<button class="btn ${mode==k?'':'alt'}" onclick="mode='${k}';newT()">${v}</button>`).join(' ')}</p>
+  <form class="card" id="nf" onsubmit="saveNew(event)">
+  ${mode=='link'?`<label class="full">Treino prescrito<select name="pid" onchange="fillPres(this.value)"><option value="">Escolha…</option>${pend.map(p=>`<option value="${p.id}" ${p.id==linkId?'selected':''}>${p.scheduled_date} · ${p.workout_type||''} ${p.target_km||''} km</option>`).join('')}</select></label>`:''}
+  ${mode=='presc'?`<label>Prova/ciclo<select name="cycle_id"><option value="">Nenhum</option>${D.cycles.map(c=>`<option value="${c.id}">${c.title}</option>`).join('')}</select></label>
+  <label>Semana<input name="week_number" type="number" min="1"></label>
+  <label>Fase<select name="phase">${['Transição','Base','Volume','Específica','Pico','Taper','Ativação','Livre'].map(x=>`<option>${x}</option>`).join('')}</select></label>
+  <label>Tipo<select name="workout_type">${['Leve','Progressivo','Ritmo','Intervalado','Longão'].map(x=>`<option>${x}</option>`).join('')}</select></label>`:''}
+  <label>Data<input name="date" type="date" required value="${new Date().toISOString().slice(0,10)}"></label>
+  <label>Distância (km)<input name="km" type="number" step="0.01" oninput="calc()"></label>
+  <label>Tempo (H:MM:SS)<input name="time" oninput="calc('t')"></label>
+  <label>Pace (M:SS)<input name="pace" oninput="calc('p')"></label>
+  <label>FC média<input name="hra" type="number"></label><label>FC máxima<input name="hrm" type="number"></label>
+  <label>Zona${zsel}</label><label>RPE (1–10)<input name="rpe" type="number" min="1" max="10"></label>
+  ${mode!='presc'?`<label class="full">Splits por km (M:SS separados por vírgula)<input name="splits" oninput="calc('s')"></label>`:''}
+  <label class="full">Observações<textarea name="notes"></textarea></label>
+  <div class="full card mono" style="font-size:12px">Z1 50–60% · Z2 60–70% · Z3 70–80% · Z4 80–90% · Z5 90–100% da FC máx.</div>
+  <button class="btn">Salvar</button>
+  ${mode!='presc'?`<label class="btn alt" style="text-align:center;cursor:pointer">📂 Importar arquivo .GPX<input type="file" accept=".gpx" class="hide" onchange="impGPX(this.files[0])"></label>
+  <button type="button" class="btn alt" onclick="alert('Strava: em breve. Para ativar, crie um app em strava.com/settings/api e informe o Client ID em stravaService.js (OAuth2).')">🟠 Conectar com Strava (em breve)</button>`:''}
+  </form>`;
+  if(mode=='link'&&linkId)fillPres(linkId);
+}
+function fillPres(id){linkId=id;const p=D.pres.find(x=>x.id==id);if(!p)return;const f=$('nf');
+  f.date.value=p.scheduled_date;f.km.value=p.target_km||'';f.time.value=p.target_time||'';f.pace.value=p.target_pace||'';
+  f.hra.value=p.target_hr_avg||'';f.hrm.value=p.target_hr_max||'';f.zone.value=p.target_zone||'';f.rpe.value=p.target_rpe||''}
+function calc(w){const f=$('nf'),km=+f.km.value;
+  if(w=='s'){const s=f.splits.value.split(',').map(x=>sec(x.trim())).filter(Boolean),t=s.reduce((a,b)=>a+b,0);
+    if(t){f.time.value=hms(t);if(!km)f.km.value=s.length;f.pace.value=mmss(t/(+f.km.value||s.length))}return}
+  if(!km)return;
+  if(w=='p'&&f.pace.value)f.time.value=hms(sec(f.pace.value)*km);
+  else if(f.time.value)f.pace.value=mmss(sec(f.time.value)/km)}
+async function saveNew(e){e.preventDefault();const f=e.target,v=n=>f[n]?.value||null,nm=n=>f[n]?.value?+f[n].value:null;let r;
+  if(mode=='presc')r=await sb.from('prescribed_workouts').insert({cycle_id:v('cycle_id'),scheduled_date:v('date'),week_number:nm('week_number'),phase:v('phase'),workout_type:v('workout_type'),
+    target_km:nm('km'),target_time:v('time'),target_pace:v('pace'),target_hr_avg:nm('hra'),target_hr_max:nm('hrm'),target_zone:v('zone'),target_rpe:nm('rpe'),notes:v('notes'),created_by:me.id});
+  else{const pid=mode=='link'?v('pid'):null;
+    r=await sb.from('completed_workouts').insert({prescribed_workout_id:pid,is_free_workout:!pid,workout_date:v('date'),actual_km:nm('km'),actual_time:v('time'),actual_pace:v('pace'),
+    actual_hr_avg:nm('hra'),actual_hr_max:nm('hrm'),actual_zone:v('zone'),actual_rpe:nm('rpe'),
+    kms_splits:v('splits')?f.splits.value.split(',').map(x=>x.trim()):null,source:window._src||'manual',athlete_notes:v('notes'),created_by:me.id})}
+  if(r.error)return alert(r.error.message);window._src=null;linkId=null;await load();go(mode=='presc'?'plan':'hist')}
+
+/* GPX: DOMParser + Haversine. .FIT fica para a próxima etapa */
+async function impGPX(file){if(!file)return;
+  const x=new DOMParser().parseFromString(await file.text(),'application/xml'),pts=[...x.getElementsByTagName('trkpt')];
+  if(pts.length<2)return alert('GPX sem pontos de trilha.');
+  const rad=d=>d*Math.PI/180;let dist=0,hrs=[],nextKm=1000,lastT=null,splits=[];
+  const T=p=>new Date(p.getElementsByTagName('time')[0]?.textContent).getTime();
+  lastT=T(pts[0]);
+  pts.forEach((p,i)=>{const h=[...p.getElementsByTagName('*')].find(e=>e.localName=='hr');if(h)hrs.push(+h.textContent);
+    if(!i)return;const a=pts[i-1],la1=+a.getAttribute('lat'),la2=+p.getAttribute('lat'),dl=rad(+p.getAttribute('lon')-+a.getAttribute('lon'));
+    const q=Math.sin(rad(la2-la1)/2)**2+Math.cos(rad(la1))*Math.cos(rad(la2))*Math.sin(dl/2)**2;dist+=12742000*Math.asin(Math.sqrt(q));
+    while(dist>=nextKm){const t=T(p);splits.push(mmss((t-lastT)/1000));lastT=t;nextKm+=1000}});
+  const tot=(T(pts.at(-1))-T(pts[0]))/1000,f=$('nf'),km=dist/1000;
+  f.date.value=new Date(T(pts[0])).toISOString().slice(0,10);f.km.value=km.toFixed(2);f.time.value=hms(tot);f.pace.value=mmss(tot/km);
+  if(hrs.length){f.hra.value=Math.round(avg(hrs));f.hrm.value=Math.max(...hrs)}
+  f.splits.value=splits.join(', ');window._src='gpx'}
+
+/* ---------- Histórico ---------- */
+function hist(){
+  const rows=[...D.done].reverse().map(x=>`<tr><td>${x.workout_date}</td><td>${x.actual_km}</td><td>${x.actual_time||''}</td><td>${x.actual_pace||''}</td><td>${x.actual_hr_avg||'-'}</td>
+  <td><span class="badge">${x.is_free_workout?'Livre':'Prescrito'}</span> <span class="badge">${x.actual_zone||'-'}</span> <span class="badge">RPE ${x.actual_rpe||'-'}</span></td>
+  <td>${x.source}</td><td>${isCoach()||x.created_by==me.id?`<button class="btn alt" onclick="delRow('completed_workouts','${x.id}')">Excluir</button>`:''}</td></tr>`).join('');
+  $('t-hist').innerHTML=`<h2>Histórico</h2><div class="card wrap"><table><tr><th>Data</th><th>Km</th><th>Tempo</th><th>Pace</th><th>FC</th><th>Tipo</th><th>Origem</th><th></th></tr>${rows||'<tr><td colspan=8>Nenhum treino registrado.</td></tr>'}</table></div>`;
+}
+init();
+</script></body></html>
