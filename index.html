@@ -59,6 +59,7 @@ const hms=s=>{s=Math.round(s);const h=Math.floor(s/3600),m=Math.floor(s%3600/60)
 const mmss=s=>{s=Math.round(s);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
 const avg=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:0;
 const isCoach=()=>me.role==='coach';
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const ZONES={Z1:'Recuperação',Z2:'Aeróbico leve',Z3:'Ritmo',Z4:'Limiar',Z5:'VO2 máx'};
 
 async function login(){
@@ -141,12 +142,12 @@ function ana(){
 function plan(){
   const rows=D.pres.map(p=>{const d=D.done.find(x=>x.prescribed_workout_id==p.id);
     let st='Pendente';if(d){const r=d.actual_km/p.target_km;st=r<.9?'Abaixo':r>1.1?'Acima':'Concluído'}
-    return `<tr><td>${p.scheduled_date}${p.week_number?' (S'+p.week_number+')':''}</td><td>${p.phase||''}</td><td>${p.workout_type||''}</td>
-    <td>${p.target_km||''} km | ${p.target_pace||''} | ${p.target_hr_avg||'-'}/${p.target_hr_max||'-'} | ${p.target_zone||''} | RPE ${p.target_rpe||'-'}</td>
-    <td>${d?`${d.actual_km} km | ${d.actual_pace||''} | ${d.actual_hr_avg||'-'}/${d.actual_hr_max||'-'} | ${d.actual_zone||''} | RPE ${d.actual_rpe||'-'}`:'-'}</td>
+    return `<tr><td>${esc(p.scheduled_date)}${p.week_number?' (S'+esc(p.week_number)+')':''}</td><td>${esc(p.phase)}</td><td>${esc(p.workout_type)}</td>
+    <td>${esc(p.target_km)} km | ${esc(p.target_pace)} | ${esc(p.target_hr_avg||'-')}/${esc(p.target_hr_max||'-')} | ${esc(p.target_zone)} | RPE ${esc(p.target_rpe||'-')}</td>
+    <td>${d?`${esc(d.actual_km)} km | ${esc(d.actual_pace)} | ${esc(d.actual_hr_avg||'-')}/${esc(d.actual_hr_max||'-')} | ${esc(d.actual_zone)} | RPE ${esc(d.actual_rpe||'-')}`:'-'}</td>
     <td>${d?(d.actual_km-p.target_km).toFixed(1):'-'}</td><td>${st}</td>
-    <td>${!d?`<button class="btn alt" onclick="linkPres('${p.id}')">Registrar execução</button>`:''}
-    ${isCoach()?`<button class="btn alt" onclick="delRow('prescribed_workouts','${p.id}')">Excluir</button>`:''}</td></tr>`}).join('');
+    <td>${!d?`<button class="btn alt" onclick="linkPres('${esc(p.id)}')">Registrar execução</button>`:''}
+    ${isCoach()?`<button class="btn alt" onclick="delRow('prescribed_workouts','${esc(p.id)}')">Excluir</button>`:''}</td></tr>`}).join('');
   $('t-plan').innerHTML=`<h2>Planilha</h2>${isCoach()?`<button class="btn" onclick="go('new')">+ Prescrever treino</button> <button class="btn alt" onclick="cycleForm()">⚙️ Configurar prova/ciclo</button>`:''}
   <div id="cyc"></div><div class="card wrap" style="margin-top:12px"><table><tr><th>Data</th><th>Fase</th><th>Tipo</th><th>Prescrito (km | pace | FC | zona | RPE)</th><th>Realizado</th><th>Desvio km</th><th>Status</th><th></th></tr>${rows||'<tr><td colspan=8>Nenhum treino prescrito ainda.</td></tr>'}</table></div>`;
 }
@@ -171,8 +172,8 @@ function newT(){
   const pend=D.pres.filter(p=>!D.done.some(x=>x.prescribed_workout_id==p.id));
   $('t-new').innerHTML=`<h2>Novo treino</h2><p>${opts.map(([k,v])=>`<button class="btn ${mode==k?'':'alt'}" onclick="mode='${k}';newT()">${v}</button>`).join(' ')}</p>
   <form class="card" id="nf" onsubmit="saveNew(event)">
-  ${mode=='link'?`<label class="full">Treino prescrito<select name="pid" onchange="fillPres(this.value)"><option value="">Escolha…</option>${pend.map(p=>`<option value="${p.id}" ${p.id==linkId?'selected':''}>${p.scheduled_date} · ${p.workout_type||''} ${p.target_km||''} km</option>`).join('')}</select></label>`:''}
-  ${mode=='presc'?`<label>Prova/ciclo<select name="cycle_id"><option value="">Nenhum</option>${D.cycles.map(c=>`<option value="${c.id}">${c.title}</option>`).join('')}</select></label>
+  ${mode=='link'?`<label class="full">Treino prescrito<select name="pid" onchange="fillPres(this.value)"><option value="">Escolha…</option>${pend.map(p=>`<option value="${esc(p.id)}" ${p.id==linkId?'selected':''}>${esc(p.scheduled_date)} · ${esc(p.workout_type)} ${esc(p.target_km)} km</option>`).join('')}</select></label>`:''}
+  ${mode=='presc'?`<label>Prova/ciclo<select name="cycle_id"><option value="">Nenhum</option>${D.cycles.map(c=>`<option value="${esc(c.id)}">${esc(c.title)}</option>`).join('')}</select></label>
   <label>Semana<input name="week_number" type="number" min="1"></label>
   <label>Fase<select name="phase">${['Transição','Base','Volume','Específica','Pico','Taper','Ativação','Livre'].map(x=>`<option>${x}</option>`).join('')}</select></label>
   <label>Tipo<select name="workout_type">${['Leve','Progressivo','Ritmo','Intervalado','Longão'].map(x=>`<option>${x}</option>`).join('')}</select></label>`:''}
@@ -231,9 +232,9 @@ async function impGPX(file){if(!file)return;
 
 /* ---------- Histórico ---------- */
 function hist(){
-  const rows=[...D.done].reverse().map(x=>`<tr><td>${x.workout_date}</td><td>${x.actual_km}</td><td>${x.actual_time||''}</td><td>${x.actual_pace||''}</td><td>${x.actual_hr_avg||'-'}</td>
-  <td><span class="badge">${x.is_free_workout?'Livre':'Prescrito'}</span> <span class="badge">${x.actual_zone||'-'}</span> <span class="badge">RPE ${x.actual_rpe||'-'}</span></td>
-  <td>${x.source}</td><td>${isCoach()||x.created_by==me.id?`<button class="btn alt" onclick="delRow('completed_workouts','${x.id}')">Excluir</button>`:''}</td></tr>`).join('');
+  const rows=[...D.done].reverse().map(x=>`<tr><td>${esc(x.workout_date)}</td><td>${esc(x.actual_km)}</td><td>${esc(x.actual_time)}</td><td>${esc(x.actual_pace)}</td><td>${esc(x.actual_hr_avg||'-')}</td>
+  <td><span class="badge">${x.is_free_workout?'Livre':'Prescrito'}</span> <span class="badge">${esc(x.actual_zone||'-')}</span> <span class="badge">RPE ${esc(x.actual_rpe||'-')}</span></td>
+  <td>${esc(x.source)}</td><td>${isCoach()||x.created_by==me.id?`<button class="btn alt" onclick="delRow('completed_workouts','${esc(x.id)}')">Excluir</button>`:''}</td></tr>`).join('');
   $('t-hist').innerHTML=`<h2>Histórico</h2><div class="card wrap"><table><tr><th>Data</th><th>Km</th><th>Tempo</th><th>Pace</th><th>FC</th><th>Tipo</th><th>Origem</th><th></th></tr>${rows||'<tr><td colspan=8>Nenhum treino registrado.</td></tr>'}</table></div>`;
 }
 init();
