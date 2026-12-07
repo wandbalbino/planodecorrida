@@ -61,6 +61,7 @@ const avg=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:0;
 const isCoach=()=>me.role==='coach';
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const br=d=>d?String(d).split('-').reverse().join('/'):'',iso=s=>{const m=/^(\d{2})\/(\d{2})\/(\d{4})$/.exec(s||'');return m?m[3]+'-'+m[2]+'-'+m[1]:null},k3=n=>n==null||n===''?'':(+n).toFixed(3);
+const cyc=x=>x.cycle_id||D.pres.find(p=>p.id==x.prescribed_workout_id)?.cycle_id;
 const ZONES={Z1:'Recuperação',Z2:'Aeróbico leve',Z3:'Ritmo',Z4:'Limiar',Z5:'VO2 máx'};
 
 async function login(){
@@ -103,9 +104,9 @@ function dash(){
   const K=[['Treinos',d.length],['Pace médio',totK?mmss(totS/totK):'-'],['Melhor pace',pc.length?mmss(Math.min(...pc)):'-'],['Pior pace',pc.length?mmss(Math.max(...pc)):'-'],
     ['Menor dist.',km.length?Math.min(...km).toFixed(1):'-'],['Maior dist.',km.length?Math.max(...km).toFixed(1):'-'],['Média dist.',avg(km).toFixed(1)],
     ['KM totais',totK.toFixed(1)],['Tempo total',hms(totS)],['FC média',hr.length?Math.round(avg(hr))+' bpm':'-'],['RPE médio',rpe.length?avg(rpe).toFixed(1):'-']];
-  const a=D.cycles.find(x=>x.is_active),alvo=a?.target_distance_km||42.195,mx=Math.max(0,...D.done.map(x=>+x.actual_km));
+  const a=D.cycles.find(x=>x.is_active),alvo=a?.target_distance_km||42.195,mx=a?Math.max(0,...D.done.filter(x=>cyc(x)==a.id).map(x=>+x.actual_km)):0;
   $('t-dash').innerHTML=`<h2>Dashboard</h2><div style="display:flex;gap:10px;margin-bottom:12px"><label>Ano<select onchange="fAno=this.value;dash()"><option value="">Todos</option>${[...new Set(D.done.map(x=>x.workout_date.slice(0,4)))].sort().reverse().map(y=>`<option ${y==fAno?'selected':''}>${y}</option>`).join('')}</select></label><label>Mês<select onchange="fMes=this.value;dash()"><option value="">Todos</option>${['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'].map((m,i)=>{const n=String(i+1).padStart(2,'0');return `<option value="${n}" ${n==fMes?'selected':''}>${m}</option>`}).join('')}</select></label></div><div class="grid">${K.map(([l,v])=>`<div class="kpi"><b>${v}</b><span>${l}</span></div>`).join('')}</div>
-  <div class="card" style="margin-top:12px"><span class="mono">Maior longão: ${mx.toFixed(1)} / ${alvo} km</span><div class="bar"><i style="width:${Math.min(100,mx/alvo*100)}%"></i></div></div>
+  <div class="card" style="margin-top:12px"><span class="mono">Maior longão${a?' · '+esc(a.title):''}: ${a?mx.toFixed(3)+' / '+alvo+' km':'nenhuma prova ativa'}</span><div class="bar"><i style="width:${Math.min(100,mx/alvo*100)}%"></i></div></div>
   <div class="charts">${cv('c1','Km por treino')}${cv('c2','Pace médio')}${cv('c3','Volume acumulado')}${cv('c4','Km por mês')}${cv('c5','Distribuição por zona (km)')}${cv('c6','RPE e FC média')}</div>`;
   const lb=d.map(x=>br(x.workout_date).slice(0,5));let acc=0;
   chart('c1',{type:'bar',data:{labels:lb,datasets:[{label:'km',data:km,backgroundColor:'#ff3d3d'}]}});
@@ -150,17 +151,20 @@ function plan(){
     <td>${!d?`<button class="btn alt" onclick="linkPres('${esc(p.id)}')">Registrar execução</button>`:''}
     ${isCoach()?`<button class="btn alt" onclick="delRow('prescribed_workouts','${esc(p.id)}')">Excluir</button>`:''}</td></tr>`}).join('');
   $('t-plan').innerHTML=`<h2>Planilha</h2>${isCoach()?`<button class="btn" onclick="go('new')">+ Prescrever treino</button> <button class="btn alt" onclick="cycleForm()">⚙️ Configurar prova/ciclo</button>`:''}
-  <div id="cyc"></div><div class="card wrap" style="margin-top:12px"><table><tr><th>Data</th><th>Fase</th><th>Tipo</th><th>Prescrito (km | pace | FC | zona | RPE)</th><th>Realizado</th><th>Desvio km</th><th>Status</th><th></th></tr>${rows||'<tr><td colspan=8>Nenhum treino prescrito ainda.</td></tr>'}</table></div>`;
+  <div id="cyc"></div><div class="card wrap" style="margin-top:12px"><b>Provas e ciclos</b><table><tr><th>Título</th><th>Data</th><th>Distância</th><th>Status</th><th></th></tr>${D.cycles.map(c=>`<tr><td>${esc(c.title)}</td><td>${esc(br(c.race_date))}</td><td>${esc(k3(c.target_distance_km))} km</td><td>${c.is_active?'🟢 Ativa':'Inativa'}</td><td>${isCoach()?`<button class="btn alt" onclick="cycleForm('${esc(c.id)}')">Editar</button> <button class="btn alt" onclick="toggleCycle('${esc(c.id)}',${!c.is_active})">${c.is_active?'Inativar':'Ativar'}</button> <button class="btn alt" onclick="delCycle('${esc(c.id)}')">Excluir</button>`:''}</td></tr>`).join('')||'<tr><td colspan=5>Nenhuma prova cadastrada.</td></tr>'}</table></div><div class="card wrap" style="margin-top:12px"><table><tr><th>Data</th><th>Fase</th><th>Tipo</th><th>Prescrito (km | pace | FC | zona | RPE)</th><th>Realizado</th><th>Desvio km</th><th>Status</th><th></th></tr>${rows||'<tr><td colspan=8>Nenhum treino prescrito ainda.</td></tr>'}</table></div>`;
 }
-function cycleForm(){$('cyc').innerHTML=`<form class="card" style="margin-top:12px" onsubmit="saveCycle(event)">
-  <label>Título<input name="title" required></label><label>Data da prova<input name="race_date" inputmode="numeric" placeholder="dd/mm/aaaa" maxlength="10" oninput="mk(this,'d')"></label>
-  <label>Distância alvo (km)<input name="target_distance_km" type="number" step="0.001"></label>
-  <label>Ativa?<select name="is_active"><option value="true">Sim</option><option value="false">Não</option></select></label>
-  <button class="btn">Salvar prova/ciclo</button></form>`}
+let cycEdit=null;
+function cycleForm(id){cycEdit=id||null;const c=D.cycles.find(x=>x.id==id)||{};$('cyc').innerHTML=`<form class="card" style="margin-top:12px" onsubmit="saveCycle(event)">
+  <label>Título<input name="title" required value="${esc(c.title)}"></label><label>Data da prova<input name="race_date" inputmode="numeric" placeholder="dd/mm/aaaa" maxlength="10" oninput="mk(this,'d')" value="${esc(br(c.race_date))}"></label>
+  <label>Distância alvo (km)<input name="target_distance_km" type="number" step="0.001" value="${esc(c.target_distance_km??'')}"></label>
+  <label>Ativa?<select name="is_active"><option value="true" ${c.is_active?'selected':''}>Sim</option><option value="false" ${c.id&&!c.is_active?'selected':''}>Não</option></select></label>
+  <button class="btn">Salvar prova/ciclo</button> <button type="button" class="btn alt" onclick="$('cyc').innerHTML=''">Cancelar</button></form>`}
 async function saveCycle(e){e.preventDefault();const f=Object.fromEntries(new FormData(e.target));
   f.is_active=f.is_active=='true';const rd=f.race_date;f.race_date=iso(rd);if(rd&&!f.race_date)return alert('Data inválida. Use dd/mm/aaaa.');f.target_distance_km=f.target_distance_km||null;
   if(f.is_active)await sb.from('races_cycles').update({is_active:false}).eq('is_active',true);
-  const{error}=await sb.from('races_cycles').insert(f);if(error)return alert(error.message);await load();go('plan')}
+  const{error}=cycEdit?await sb.from('races_cycles').update(f).eq('id',cycEdit):await sb.from('races_cycles').insert(f);if(error)return alert(error.message);await load();go('plan')}
+async function toggleCycle(id,on){if(on)await sb.from('races_cycles').update({is_active:false}).eq('is_active',true);const{error}=await sb.from('races_cycles').update({is_active:on}).eq('id',id);if(error)alert(error.message);await load();go('plan')}
+async function delCycle(id){if(!confirm('Excluir esta prova/ciclo? Os treinos permanecem, mas ficam sem prova vinculada.'))return;const{error}=await sb.from('races_cycles').delete().eq('id',id);if(error)alert(error.message);await load();go('plan')}
 async function delRow(t,id){if(!confirm('Excluir?'))return;const{error}=await sb.from(t).delete().eq('id',id);if(error)alert(error.message);await load();go(tab)}
 
 /* ---------- Novo treino ---------- */
@@ -178,7 +182,7 @@ function newT(){
   <label>Semana<input name="week_number" type="number" min="1"></label>
   <label>Fase<select name="phase">${['Transição','Base','Volume','Específica','Pico','Taper','Ativação','Livre'].map(x=>`<option>${x}</option>`).join('')}</select></label>
   <label>Tipo<select name="workout_type">${['Leve','Progressivo','Ritmo','Intervalado','Longão'].map(x=>`<option>${x}</option>`).join('')}</select></label>`:''}
-  <label>Data<input name="date" inputmode="numeric" required placeholder="dd/mm/aaaa" maxlength="10" oninput="mk(this,'d')" value="${new Date().toLocaleDateString('pt-BR')}"></label>
+  ${mode!='presc'?`<label>Prova/ciclo<select name="cycle_id"><option value="">Nenhum</option>${D.cycles.map(c=>`<option value="${esc(c.id)}" ${c.is_active?'selected':''}>${esc(c.title)}</option>`).join('')}</select></label>`:''}<label>Data<input name="date" inputmode="numeric" required placeholder="dd/mm/aaaa" maxlength="10" oninput="mk(this,'d')" value="${new Date().toLocaleDateString('pt-BR')}"></label>
   <label>Distância (km)<input name="km" inputmode="decimal" placeholder="23.750" oninput="mk(this,'k');calc()" onblur="if(this.value)this.value=(+this.value).toFixed(3)"></label>
   <label>Tempo (H:MM:SS)<input name="time" inputmode="numeric" placeholder="1:23:45" oninput="mk(this,'t');calc('t')"></label>
   <label>Pace (M:SS)<input name="pace" inputmode="numeric" placeholder="5:30" oninput="mk(this,'p');calc('p')"></label>
@@ -196,11 +200,11 @@ function newT(){
 }
 function editDone(id){editId=id;mode='free';go('new')}
 function fillEdit(){const x=D.done.find(r=>r.id==editId),f=$('nf');if(!x)return;
-  f.date.value=br(x.workout_date);f.km.value=k3(x.actual_km);f.time.value=x.actual_time||'';f.pace.value=x.actual_pace||'';
+  f.cycle_id.value=cyc(x)||'';f.date.value=br(x.workout_date);f.km.value=k3(x.actual_km);f.time.value=x.actual_time||'';f.pace.value=x.actual_pace||'';
   f.hra.value=x.actual_hr_avg??'';f.hrm.value=x.actual_hr_max??'';f.zone.value=x.actual_zone||'';f.rpe.value=x.actual_rpe??'';
   f.splits.value=(x.kms_splits||[]).join(', ');f.notes.value=x.athlete_notes||''}
 function fillPres(id){linkId=id;const p=D.pres.find(x=>x.id==id);if(!p)return;const f=$('nf');
-  f.date.value=br(p.scheduled_date);f.km.value=k3(p.target_km);f.time.value=p.target_time||'';f.pace.value=p.target_pace||'';
+  f.cycle_id.value=p.cycle_id||'';f.date.value=br(p.scheduled_date);f.km.value=k3(p.target_km);f.time.value=p.target_time||'';f.pace.value=p.target_pace||'';
   f.hra.value=p.target_hr_avg||'';f.hrm.value=p.target_hr_max||'';f.zone.value=p.target_zone||'';f.rpe.value=p.target_rpe||''}
 function mk(el,t){let v=el.value;
   if(t=='d'){const d=v.replace(/\D/g,'').slice(0,8);el.value=d.length>4?d.slice(0,2)+'/'+d.slice(2,4)+'/'+d.slice(4):d.length>2?d.slice(0,2)+'/'+d.slice(2):d;return}
@@ -214,13 +218,13 @@ function calc(w){const f=$('nf'),km=+f.km.value;
   if(w=='p'){if(f.pace.value.includes(':'))f.time.value=hms(sec(f.pace.value)*km)}
   else if(f.time.value.includes(':'))f.pace.value=mmss(sec(f.time.value)/km)}
 async function saveNew(e){e.preventDefault();const f=e.target,v=n=>n=='date'?iso(f.date.value):(f[n]?.value||null),nm=n=>f[n]?.value?+f[n].value:null;if(!v('date'))return alert('Data inválida. Use dd/mm/aaaa.');let r;
-  if(editId){r=await sb.from('completed_workouts').update({workout_date:v('date'),actual_km:nm('km'),actual_time:v('time'),actual_pace:v('pace'),actual_hr_avg:nm('hra'),actual_hr_max:nm('hrm'),actual_zone:v('zone'),actual_rpe:nm('rpe'),kms_splits:v('splits')?f.splits.value.split(',').map(x=>x.trim()):null,athlete_notes:v('notes')}).eq('id',editId);if(r.error)return alert(r.error.message);editId=null;await load();return go('hist')}
+  if(editId){r=await sb.from('completed_workouts').update({workout_date:v('date'),actual_km:nm('km'),actual_time:v('time'),actual_pace:v('pace'),actual_hr_avg:nm('hra'),actual_hr_max:nm('hrm'),actual_zone:v('zone'),actual_rpe:nm('rpe'),kms_splits:v('splits')?f.splits.value.split(',').map(x=>x.trim()):null,athlete_notes:v('notes'),cycle_id:v('cycle_id')}).eq('id',editId);if(r.error)return alert(r.error.message);editId=null;await load();return go('hist')}
   if(mode=='presc')r=await sb.from('prescribed_workouts').insert({cycle_id:v('cycle_id'),scheduled_date:v('date'),week_number:nm('week_number'),phase:v('phase'),workout_type:v('workout_type'),
     target_km:nm('km'),target_time:v('time'),target_pace:v('pace'),target_hr_avg:nm('hra'),target_hr_max:nm('hrm'),target_zone:v('zone'),target_rpe:nm('rpe'),notes:v('notes'),created_by:me.id});
   else{const pid=mode=='link'?v('pid'):null;
     r=await sb.from('completed_workouts').insert({prescribed_workout_id:pid,is_free_workout:!pid,workout_date:v('date'),actual_km:nm('km'),actual_time:v('time'),actual_pace:v('pace'),
     actual_hr_avg:nm('hra'),actual_hr_max:nm('hrm'),actual_zone:v('zone'),actual_rpe:nm('rpe'),
-    kms_splits:v('splits')?f.splits.value.split(',').map(x=>x.trim()):null,source:window._src||'manual',athlete_notes:v('notes'),created_by:me.id})}
+    kms_splits:v('splits')?f.splits.value.split(',').map(x=>x.trim()):null,source:window._src||'manual',athlete_notes:v('notes'),cycle_id:v('cycle_id'),created_by:me.id})}
   if(r.error)return alert(r.error.message);window._src=null;linkId=null;await load();go(mode=='presc'?'plan':'hist')}
 
 /* GPX: DOMParser + Haversine. .FIT fica para a próxima etapa */
