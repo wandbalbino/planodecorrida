@@ -97,6 +97,10 @@ function chart(id,cfg){if(charts[id])charts[id].destroy();
 const cv=(id,t)=>`<div class="card"><b>${t}</b><canvas id="${id}"></canvas></div>`;
 
 /* ---------- Dashboard ---------- */
+function tmed(d){return [5,10,15,18,21,25,28,33,36,42].map(m=>{
+  const ts=d.filter(x=>+x.actual_km>=m).map(x=>{const s=(x.kms_splits||[]).map(v=>sec(v));
+    return s.length>=m&&s.slice(0,m).every(Boolean)?s.slice(0,m).reduce((a,b)=>a+b,0):sec(x.actual_time)/(+x.actual_km)*m}).filter(t=>t>0),t=avg(ts);
+  return `<div class="kpi"><b>${ts.length?hms(t):'-'}</b><span>${m} km${ts.length?' · pace '+mmss(t/m)+' · '+ts.length+' treino(s)':' · sem treinos'}</span></div>`}).join('')}
 function dash(){
   const d=D.done.filter(x=>(!fAno||x.workout_date.slice(0,4)==fAno)&&(!fMes||x.workout_date.slice(5,7)==fMes)),km=d.map(x=>+x.actual_km),secs=d.map(x=>sec(x.actual_time)),pc=d.map(x=>sec(x.actual_pace)).filter(Boolean);
   const hr=d.map(x=>x.actual_hr_avg).filter(Boolean),rpe=d.map(x=>x.actual_rpe).filter(Boolean);
@@ -107,7 +111,7 @@ function dash(){
   const a=D.cycles.find(x=>x.is_active),alvo=a?.target_distance_km||42.195,mx=a?Math.max(0,...D.done.filter(x=>cyc(x)==a.id).map(x=>+x.actual_km)):0;
   $('t-dash').innerHTML=`<h2>Dashboard</h2><div style="display:flex;gap:10px;margin-bottom:12px"><label>Ano<select onchange="fAno=this.value;dash()"><option value="">Todos</option>${[...new Set(D.done.map(x=>x.workout_date.slice(0,4)))].sort().reverse().map(y=>`<option ${y==fAno?'selected':''}>${y}</option>`).join('')}</select></label><label>Mês<select onchange="fMes=this.value;dash()"><option value="">Todos</option>${['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'].map((m,i)=>{const n=String(i+1).padStart(2,'0');return `<option value="${n}" ${n==fMes?'selected':''}>${m}</option>`}).join('')}</select></label></div><div class="grid">${K.map(([l,v])=>`<div class="kpi"><b>${v}</b><span>${l}</span></div>`).join('')}</div>
   <div class="card" style="margin-top:12px"><span class="mono">Maior longão${a?' · '+esc(a.title):''}: ${a?mx.toFixed(3)+' / '+alvo+' km':'nenhuma prova ativa'}</span><div class="bar"><i style="width:${Math.min(100,mx/alvo*100)}%"></i></div></div>
-  <div class="charts">${cv('c1','Km por treino')}${cv('c2','Pace médio')}${cv('c3','Volume acumulado')}${cv('c4','Km por mês')}${cv('c5','Distribuição por zona (km)')}${cv('c6','RPE e FC média')}</div>`;
+  <h2>Tempo médio por distância</h2><div class="grid">${tmed(d)}</div><div class="charts">${cv('c1','Km por treino')}${cv('c2','Pace médio')}${cv('c3','Volume acumulado')}${cv('c4','Km por mês')}${cv('c5','Distribuição por zona (km)')}${cv('c6','RPE e FC média')}</div>`;
   const lb=d.map(x=>br(x.workout_date).slice(0,5));let acc=0;
   chart('c1',{type:'bar',data:{labels:lb,datasets:[{label:'km',data:km,backgroundColor:'#ff3d3d'}]}});
   chart('c2',{type:'line',data:{labels:lb,datasets:[{label:'min/km',data:d.map(x=>sec(x.actual_pace)/60),borderColor:'#5c9eff'}]}});
