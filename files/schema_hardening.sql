@@ -38,3 +38,8 @@ alter table races_cycles
 
 -- 4) Perfis: ninguém altera role nem cria perfil pela API (já não há política de escrita)
 -- Confirme em Authentication > Providers > Email: "Allow new users to sign up" DESLIGADO.
+
+-- Rode no SQL Editor do Supabase ANTES de importar GPX com mapa.
+-- alter table completed_workouts add column route jsonb;
+-- alter table completed_workouts add constraint c_route
+--   check (route is null or (jsonb_typeof(route) = 'array' and jsonb_array_length(route) <= 1000));
