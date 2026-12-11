@@ -4,6 +4,8 @@
 <title>Portal de Treinos</title>
 <link href="https://fonts.googleapis.com/css2?family=Google+Sans:wght@400;500;700&family=Montserrat:wght@600;800&family=Roboto:wght@400;500;700&family=DM+Sans:wght@600;800&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <style>
 :root{--bg:#121212;--card:#1c1c1c;--surf:#171717;--bd:#2e2e2e;--tx:#f2f2f2;--mu:#9a9a9a;--r:#CCFF00;--o:#457b9d;--g:#457b9d;--b:#CCFF00;--onp:#121212}
@@ -32,6 +34,9 @@ input,select,textarea{background:var(--surf);color:var(--tx);border:1px solid va
 .full{grid-column:1/-1}.hide{display:none!important}
 #login{max-width:340px;margin:12vh auto;display:flex;flex-direction:column;gap:10px;padding:16px}
 .warn{color:var(--o)}.ok{color:var(--r)}.bad{color:#ff5252}
+#mapm{position:fixed;inset:0;z-index:30;background:rgba(0,0,0,.7);display:flex;align-items:center;justify-content:center;padding:12px}
+#mapm .box{background:var(--card);border:1px solid var(--bd);border-radius:10px;width:min(900px,100%);padding:10px}
+#map{height:min(70vh,520px);border-radius:8px}
 nav button i{display:none;font-style:normal}
 #cd:empty{display:none}
 @media(max-width:700px){
@@ -50,15 +55,17 @@ nav button i{display:none;font-style:normal}
  h2{font-size:20px}
 }
 </style></head><body>
-<!-- Configure aqui: -->
+
+  <!-- Configure aqui: -->
 <script>const SUPABASE_URL='https://wdbhanutgcisjvmmsofz.supabase.co',SUPABASE_ANON_KEY='sb_publishable_pU8kJIwXYcqBYaXZwuYmwg_r32Cwruv';</script>
 
 <section id="login"><div class="logo">PORTAL DE TREINOS</div>
 <input id="em" type="email" placeholder="E-mail"><input id="pw" type="password" placeholder="Senha">
 <button class="btn" onclick="login()">Entrar</button><div id="lerr" class="bad"></div></section>
 
+<div id="mapm" class="hide"><div class="box"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><b id="mapt"></b><button class="btn alt" onclick="closeMap()">Fechar</button></div><div id="map"></div></div></div>
 <div id="app" class="hide">
-<header><div class="logo">TREINOS</div>
+<header><div class="logo">EXERCITATIO</div>
 <nav id="nav"></nav><span id="cd"></span><span class="badge" id="role"></span>
 <button class="btn alt" onclick="document.body.classList.toggle('light');if(tab=='dash'||tab=='ana')go(tab)">🌙/🌕</button>
 <button class="btn alt" onclick="sb.auth.signOut().then(()=>location.reload())">Sair</button></header>
@@ -105,7 +112,7 @@ async function load(){
   const a=D.cycles.find(x=>x.is_active);
   $('cd').textContent=a&&a.race_date?`${a.title}: ${Math.max(0,Math.ceil((new Date(a.race_date)-new Date())/864e5))} dias`:'';
 }
-function go(k){tab=k;if(k!='new')editId=null;
+function go(k){tab=k;if(k!='new'){editId=null;window._route=null;window._src=null}
   document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.k==k));
   ['dash','ana','plan','new','hist'].forEach(x=>$('t-'+x).classList.toggle('hide',x!=k));
   ({dash,ana,plan,new:newT,hist})[k]();
@@ -241,13 +248,13 @@ function calc(w){const f=$('nf'),km=+f.km.value;
   if(w=='p'){if(f.pace.value.includes(':'))f.time.value=hms(sec(f.pace.value)*km)}
   else if(f.time.value.includes(':'))f.pace.value=mmss(sec(f.time.value)/km)}
 async function saveNew(e){e.preventDefault();const f=e.target,v=n=>n=='date'?iso(f.date.value):(f[n]?.value||null),nm=n=>f[n]?.value?+f[n].value:null;if(!v('date'))return alert('Data inválida. Use dd/mm/aaaa.');let r;
-  if(editId){r=await sb.from('completed_workouts').update({workout_date:v('date'),actual_km:nm('km'),actual_time:v('time'),actual_pace:v('pace'),actual_hr_avg:nm('hra'),actual_hr_max:nm('hrm'),actual_zone:v('zone'),actual_rpe:nm('rpe'),kms_splits:v('splits')?f.splits.value.split(',').map(x=>x.trim()):null,athlete_notes:v('notes'),cycle_id:v('cycle_id')}).eq('id',editId);if(r.error)return alert(r.error.message);editId=null;await load();return go('hist')}
+  if(editId){r=await sb.from('completed_workouts').update({workout_date:v('date'),actual_km:nm('km'),actual_time:v('time'),actual_pace:v('pace'),actual_hr_avg:nm('hra'),actual_hr_max:nm('hrm'),actual_zone:v('zone'),actual_rpe:nm('rpe'),kms_splits:v('splits')?f.splits.value.split(',').map(x=>x.trim()):null,athlete_notes:v('notes'),cycle_id:v('cycle_id'),...(window._route?{route:window._route,source:'gpx'}:{})}).eq('id',editId);if(r.error)return alert(r.error.message);editId=null;await load();return go('hist')}
   if(mode=='presc')r=await sb.from('prescribed_workouts').insert({cycle_id:v('cycle_id'),scheduled_date:v('date'),week_number:nm('week_number'),phase:v('phase'),workout_type:v('workout_type'),
     target_km:nm('km'),target_time:v('time'),target_pace:v('pace'),target_hr_avg:nm('hra'),target_hr_max:nm('hrm'),target_zone:v('zone'),target_rpe:nm('rpe'),notes:v('notes'),created_by:me.id});
   else{const pid=mode=='link'?v('pid'):null;
     r=await sb.from('completed_workouts').insert({prescribed_workout_id:pid,is_free_workout:!pid,workout_date:v('date'),actual_km:nm('km'),actual_time:v('time'),actual_pace:v('pace'),
     actual_hr_avg:nm('hra'),actual_hr_max:nm('hrm'),actual_zone:v('zone'),actual_rpe:nm('rpe'),
-    kms_splits:v('splits')?f.splits.value.split(',').map(x=>x.trim()):null,source:window._src||'manual',athlete_notes:v('notes'),cycle_id:v('cycle_id'),created_by:me.id})}
+    kms_splits:v('splits')?f.splits.value.split(',').map(x=>x.trim()):null,source:window._src||'manual',athlete_notes:v('notes'),cycle_id:v('cycle_id'),...(window._route?{route:window._route}:{}),created_by:me.id})}
   if(r.error)return alert(r.error.message);window._src=null;linkId=null;await load();go(mode=='presc'?'plan':'hist')}
 
 /* GPX: DOMParser + Haversine. .FIT fica para a próxima etapa */
@@ -261,16 +268,27 @@ async function impGPX(file){if(!file)return;
     if(!i)return;const a=pts[i-1],la1=+a.getAttribute('lat'),la2=+p.getAttribute('lat'),dl=rad(+p.getAttribute('lon')-+a.getAttribute('lon'));
     const q=Math.sin(rad(la2-la1)/2)**2+Math.cos(rad(la1))*Math.cos(rad(la2))*Math.sin(dl/2)**2;dist+=12742000*Math.asin(Math.sqrt(q));
     while(dist>=nextKm){const t=T(p);splits.push(mmss((t-lastT)/1000));lastT=t;nextKm+=1000}});
+  const step=Math.max(1,Math.ceil(pts.length/300));window._route=pts.filter((_,i)=>i%step==0||i==pts.length-1).map(p=>[+(+p.getAttribute('lat')).toFixed(5),+(+p.getAttribute('lon')).toFixed(5)]);
   const tot=(T(pts.at(-1))-T(pts[0]))/1000,f=$('nf'),km=dist/1000;
   f.date.value=new Date(T(pts[0])).toLocaleDateString('pt-BR');f.km.value=km.toFixed(3);f.time.value=hms(tot);f.pace.value=mmss(tot/km);
   if(hrs.length){f.hra.value=Math.round(avg(hrs));f.hrm.value=Math.max(...hrs)}
   f.splits.value=splits.join(', ');window._src='gpx'}
 
 /* ---------- Histórico ---------- */
+let LM=null;
+function showMap(id){const x=D.done.find(r=>r.id==id);if(!x||!x.route)return;$('mapm').classList.remove('hide');
+  $('mapt').textContent=br(x.workout_date)+' · '+k3(x.actual_km)+' km';
+  if(LM){LM.remove();LM=null}
+  LM=L.map('map');L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(LM);
+  const line=L.polyline(x.route,{color:'#FC4C02',weight:4}).addTo(LM);
+  L.circleMarker(x.route[0],{radius:7,color:'#fff',fillColor:'#2ecc71',fillOpacity:1}).addTo(LM).bindTooltip('Início');
+  L.circleMarker(x.route.at(-1),{radius:7,color:'#fff',fillColor:'#e74c3c',fillOpacity:1}).addTo(LM).bindTooltip('Fim');
+  LM.fitBounds(line.getBounds(),{padding:[20,20]})}
+function closeMap(){$('mapm').classList.add('hide');if(LM){LM.remove();LM=null}}
 function hist(){
   const rows=[...D.done].reverse().map(x=>`<tr><td>${esc(br(x.workout_date))}</td><td>${esc(k3(x.actual_km))}</td><td>${esc(x.actual_time)}</td><td>${esc(x.actual_pace)}</td><td>${esc(x.actual_hr_avg||'-')}</td>
   <td><span class="badge">${x.is_free_workout?'Livre':'Prescrito'}</span> <span class="badge">${esc(x.actual_zone||'-')}</span> <span class="badge">RPE ${esc(x.actual_rpe||'-')}</span></td>
-  <td>${esc(x.source)}</td><td>${isCoach()?`<button class="btn alt" onclick="editDone('${esc(x.id)}')">Editar</button> `:''}${isCoach()||x.created_by==me.id?`<button class="btn alt" onclick="delRow('completed_workouts','${esc(x.id)}')">Excluir</button>`:''}</td></tr>`).join('');
+  <td>${esc(x.source)}</td><td>${x.route?`<button class="btn alt" onclick="showMap('${esc(x.id)}')">🗺️ Mapa</button> `:''}${isCoach()?`<button class="btn alt" onclick="editDone('${esc(x.id)}')">Editar</button> `:''}${isCoach()||x.created_by==me.id?`<button class="btn alt" onclick="delRow('completed_workouts','${esc(x.id)}')">Excluir</button>`:''}</td></tr>`).join('');
   $('t-hist').innerHTML=`<h2>Histórico</h2><div class="card wrap"><table><tr><th>Data</th><th>Km</th><th>Tempo</th><th>Pace</th><th>FC</th><th>Tipo</th><th>Origem</th><th></th></tr>${rows||'<tr><td colspan=8>Nenhum treino registrado.</td></tr>'}</table></div>`;
 }
 init();
