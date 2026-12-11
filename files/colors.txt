@@ -1,0 +1,22 @@
+altere as cores do site para a seguinte padrão:
+
+tema escuro:
+
+Preto Carvão (#121212) 60%
+Verde-Lima (#CCFF00) 30%
+Azul-aço (#457b9d) 10%    
+
+tema Claro:
+Branco Gelo (#F8F9FA)  60%
+Azul-Petroleo (#008080) 30%
+Laranja-areia (#D97706) 10%
+
+
+Laranja Vibrante (#FC4C02)
+Ciano Neon (#00E5FF)
+Laranja-areia (#f4a261) 
+
+
+
+MEUS TREINOS
+MIEN TRAININGE - LIMBURGÊS
