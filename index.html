@@ -282,6 +282,14 @@ async function impGPX(file){if(!file)return;
   f.splits.value=splits.join(', ');window._src='gpx'}
 
 /* ---------- Histórico ---------- */
+const cname=x=>D.cycles.find(c=>c.id==cyc(x))?.title||'';
+function exportCSV(){
+  const q=s=>{s=String(s??'');if(/^[=+\-@\t\r]/.test(s))s="'"+s;return /[;"\n\r]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s};
+  const H=['Prova/ciclo','Semana','Data','Fase','Tipo','km','Pace','FC média','FC máxima','Zona','Tempo'];
+  const rows=[...D.done].sort((a,b)=>a.workout_date<b.workout_date?-1:1).map(x=>{const p=D.pres.find(r=>r.id==x.prescribed_workout_id)||{};
+    return [cname(x),p.week_number??'',br(x.workout_date),p.phase||'',p.workout_type||'',x.actual_km!=null?(+x.actual_km).toFixed(3).replace('.',','):'',x.actual_pace||'',x.actual_hr_avg??'',x.actual_hr_max??'',x.actual_zone||'',x.actual_time||''].map(q).join(';')});
+  const blob=new Blob(['\ufeff'+[H.join(';'),...rows].join('\r\n')],{type:'text/csv;charset=utf-8'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='treinos_'+new Date().toISOString().slice(0,10)+'.csv';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
 let LM=null;
 function showMap(id){const x=D.done.find(r=>r.id==id);if(!x||!x.route)return;$('mapm').classList.remove('hide');
   $('mapt').textContent=br(x.workout_date)+' · '+k3(x.actual_km)+' km';
@@ -293,10 +301,10 @@ function showMap(id){const x=D.done.find(r=>r.id==id);if(!x||!x.route)return;$('
   LM.fitBounds(line.getBounds(),{padding:[20,20]})}
 function closeMap(){$('mapm').classList.add('hide');if(LM){LM.remove();LM=null}}
 function hist(){
-  const rows=[...D.done].reverse().map(x=>`<tr><td>${esc(br(x.workout_date))}</td><td>${esc(k3(x.actual_km))}</td><td>${esc(x.actual_time)}</td><td>${esc(x.actual_pace)}</td><td>${esc(x.actual_hr_avg||'-')}</td>
+  const rows=[...D.done].reverse().map(x=>`<tr><td>${esc(br(x.workout_date))}</td><td>${esc(cname(x)||'-')}</td><td>${esc(k3(x.actual_km))}</td><td>${esc(x.actual_time)}</td><td>${esc(x.actual_pace)}</td><td>${esc(x.actual_hr_avg||'-')}</td>
   <td><span class="badge">${x.is_free_workout?'Livre':'Prescrito'}</span> <span class="badge">${esc(x.actual_zone||'-')}</span> <span class="badge">RPE ${esc(x.actual_rpe||'-')}</span></td>
   <td>${esc(x.source)}</td><td>${x.route?`<button class="btn alt" onclick="showMap('${esc(x.id)}')">🗺️ Mapa</button> `:''}${isCoach()?`<button class="btn alt" onclick="editDone('${esc(x.id)}')">Editar</button> `:''}${isCoach()||x.created_by==me.id?`<button class="btn alt" onclick="delRow('completed_workouts','${esc(x.id)}')">Excluir</button>`:''}</td></tr>`).join('');
-  $('t-hist').innerHTML=`<h2>Histórico</h2><div class="card wrap"><table><tr><th>Data</th><th>Km</th><th>Tempo</th><th>Pace</th><th>FC</th><th>Tipo</th><th>Origem</th><th></th></tr>${rows||'<tr><td colspan=8>Nenhum treino registrado.</td></tr>'}</table></div>`;
+  $('t-hist').innerHTML=`<h2>Histórico</h2>${isCoach()?`<p><button class="btn" onclick="exportCSV()">⬇️ Exportar CSV</button></p>`:''}<div class="card wrap"><table><tr><th>Data</th><th>Prova/ciclo</th><th>Km</th><th>Tempo</th><th>Pace</th><th>FC</th><th>Tipo</th><th>Origem</th><th></th></tr>${rows||'<tr><td colspan=9>Nenhum treino registrado.</td></tr>'}</table></div>`;
 }
 init();
 </script></body></html>
