@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="pt-BR"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="referrer" content="strict-origin-when-cross-origin">
 <title>Portal de Treinos</title>
 <link href="https://fonts.googleapis.com/css2?family=Google+Sans:wght@400;500;700&family=Montserrat:wght@600;800&family=Roboto:wght@400;500;700&family=DM+Sans:wght@600;800&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
@@ -55,8 +56,7 @@ nav button i{display:none;font-style:normal}
  h2{font-size:20px}
 }
 </style></head><body>
-
-  <!-- Configure aqui: -->
+<!-- Configure aqui: -->
 <script>const SUPABASE_URL='https://wdbhanutgcisjvmmsofz.supabase.co',SUPABASE_ANON_KEY='sb_publishable_pU8kJIwXYcqBYaXZwuYmwg_r32Cwruv';</script>
 
 <section id="login"><div class="logo">PORTAL DE TREINOS</div>
@@ -112,7 +112,7 @@ async function load(){
   const a=D.cycles.find(x=>x.is_active);
   $('cd').textContent=a&&a.race_date?`${a.title}: ${Math.max(0,Math.ceil((new Date(a.race_date)-new Date())/864e5))} dias`:'';
 }
-function go(k){tab=k;if(k!='new'){editId=null;window._route=null;window._src=null}
+function go(k){tab=k;if(k!='new'){editId=null;editP=null;window._route=null;window._src=null}
   document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.k==k));
   ['dash','ana','plan','new','hist'].forEach(x=>$('t-'+x).classList.toggle('hide',x!=k));
   ({dash,ana,plan,new:newT,hist})[k]();
@@ -179,7 +179,7 @@ function plan(){
     <td>${d?`${esc(k3(d.actual_km))} km | ${esc(d.actual_pace)} | ${esc(d.actual_hr_avg||'-')}/${esc(d.actual_hr_max||'-')} | ${esc(d.actual_zone)} | RPE ${esc(d.actual_rpe||'-')}`:'-'}</td>
     <td>${d?(d.actual_km-p.target_km).toFixed(3):'-'}</td><td>${st}</td>
     <td>${!d?`<button class="btn alt" onclick="linkPres('${esc(p.id)}')">Registrar execução</button>`:''}
-    ${isCoach()?`<button class="btn alt" onclick="delRow('prescribed_workouts','${esc(p.id)}')">Excluir</button>`:''}</td></tr>`}).join('');
+    ${isCoach()?`<button class="btn alt" onclick="editPres('${esc(p.id)}')">Editar</button> <button class="btn alt" onclick="delRow('prescribed_workouts','${esc(p.id)}')">Excluir</button>`:''}</td></tr>`}).join('');
   $('t-plan').innerHTML=`<h2>Planilha</h2>${isCoach()?`<button class="btn" onclick="go('new')">+ Prescrever treino</button> <button class="btn alt" onclick="cycleForm()">⚙️ Configurar prova/ciclo</button>`:''}
   <div id="cyc"></div><div class="card wrap" style="margin-top:12px"><b>Provas e ciclos</b><table><tr><th>Título</th><th>Data</th><th>Distância</th><th>Status</th><th></th></tr>${D.cycles.map(c=>`<tr><td>${esc(c.title)}</td><td>${esc(br(c.race_date))}</td><td>${esc(k3(c.target_distance_km))} km</td><td>${c.is_active?'🟢 Ativa':'Inativa'}</td><td>${isCoach()?`<button class="btn alt" onclick="cycleForm('${esc(c.id)}')">Editar</button> <button class="btn alt" onclick="toggleCycle('${esc(c.id)}',${!c.is_active})">${c.is_active?'Inativar':'Ativar'}</button> <button class="btn alt" onclick="delCycle('${esc(c.id)}')">Excluir</button>`:''}</td></tr>`).join('')||'<tr><td colspan=5>Nenhuma prova cadastrada.</td></tr>'}</table></div><div class="card wrap" style="margin-top:12px"><table><tr><th>Data</th><th>Fase</th><th>Tipo</th><th>Prescrito (km | pace | FC | zona | RPE)</th><th>Realizado</th><th>Desvio km</th><th>Status</th><th></th></tr>${rows||'<tr><td colspan=8>Nenhum treino prescrito ainda.</td></tr>'}</table></div>`;
 }
@@ -198,14 +198,14 @@ async function delCycle(id){if(!confirm('Excluir esta prova/ciclo? Os treinos pe
 async function delRow(t,id){if(!confirm('Excluir?'))return;const{error}=await sb.from(t).delete().eq('id',id);if(error)alert(error.message);await load();go(tab)}
 
 /* ---------- Novo treino ---------- */
-let mode='free',linkId=null,editId=null,fAno='',fMes='';
+let mode='free',linkId=null,editId=null,editP=null,fAno='',fMes='';
 function linkPres(id){mode='link';linkId=id;go('new')}
 function newT(){
   const opts=isCoach()?[['presc','📋 Prescrever treino (meta)'],['free','🏃 Lançar treino realizado']]:[['link','🔗 Vincular a treino prescrito'],['free','🏃 Lançar treino livre']];
-  if(editId)mode='free';else if(!opts.some(o=>o[0]==mode))mode=opts[1][0];
+  if(editP)mode='presc';else if(editId)mode='free';else if(!opts.some(o=>o[0]==mode))mode=opts[1][0];
   const zsel=`<select name="zone"><option value="">-</option>${Object.entries(ZONES).map(([k,v])=>`<option value="${k}">${k} ${v}</option>`).join('')}</select>`;
   const pend=D.pres.filter(p=>!D.done.some(x=>x.prescribed_workout_id==p.id));
-  $('t-new').innerHTML=`${editId?`<h2>Editar treino</h2><p><button type="button" class="btn alt" onclick="editId=null;go('hist')">Cancelar edição</button></p>`:`<h2>Novo treino</h2><p>${opts.map(([k,v])=>`<button class="btn ${mode==k?'':'alt'}" onclick="mode='${k}';newT()">${v}</button>`).join(' ')}</p>`}
+  $('t-new').innerHTML=`${editP?`<h2>Editar treino prescrito</h2><p><button type="button" class="btn alt" onclick="editP=null;go('plan')">Cancelar edição</button></p>`:editId?`<h2>Editar treino</h2><p><button type="button" class="btn alt" onclick="editId=null;go('hist')">Cancelar edição</button></p>`:`<h2>Novo treino</h2><p>${opts.map(([k,v])=>`<button class="btn ${mode==k?'':'alt'}" onclick="mode='${k}';newT()">${v}</button>`).join(' ')}</p>`}
   <form class="card" id="nf" onsubmit="saveNew(event)">
   ${mode=='link'?`<label class="full">Treino prescrito<select name="pid" onchange="fillPres(this.value)"><option value="">Escolha…</option>${pend.map(p=>`<option value="${esc(p.id)}" ${p.id==linkId?'selected':''}>${esc(br(p.scheduled_date))} · ${esc(p.workout_type)} ${esc(k3(p.target_km))} km</option>`).join('')}</select></label>`:''}
   ${mode=='presc'?`<label>Prova/ciclo<select name="cycle_id"><option value="">Nenhum</option>${D.cycles.map(c=>`<option value="${esc(c.id)}">${esc(c.title)}</option>`).join('')}</select></label>
@@ -227,7 +227,13 @@ function newT(){
   </form>`;
   if(mode=='link'&&linkId)fillPres(linkId);
   if(editId)fillEdit();
+  if(editP)fillEditP();
 }
+function editPres(id){editP=id;mode='presc';go('new')}
+function fillEditP(){const p=D.pres.find(r=>r.id==editP),f=$('nf');if(!p)return;
+  f.cycle_id.value=p.cycle_id||'';f.week_number.value=p.week_number??'';f.phase.value=p.phase||'';f.workout_type.value=p.workout_type||'';
+  f.date.value=br(p.scheduled_date);f.km.value=k3(p.target_km);f.time.value=p.target_time||'';f.pace.value=p.target_pace||'';
+  f.hra.value=p.target_hr_avg??'';f.hrm.value=p.target_hr_max??'';f.zone.value=p.target_zone||'';f.rpe.value=p.target_rpe??'';f.notes.value=p.notes||''}
 function editDone(id){editId=id;mode='free';go('new')}
 function fillEdit(){const x=D.done.find(r=>r.id==editId),f=$('nf');if(!x)return;
   f.cycle_id.value=cyc(x)||'';f.date.value=br(x.workout_date);f.km.value=k3(x.actual_km);f.time.value=x.actual_time||'';f.pace.value=x.actual_pace||'';
@@ -248,6 +254,7 @@ function calc(w){const f=$('nf'),km=+f.km.value;
   if(w=='p'){if(f.pace.value.includes(':'))f.time.value=hms(sec(f.pace.value)*km)}
   else if(f.time.value.includes(':'))f.pace.value=mmss(sec(f.time.value)/km)}
 async function saveNew(e){e.preventDefault();const f=e.target,v=n=>n=='date'?iso(f.date.value):(f[n]?.value||null),nm=n=>f[n]?.value?+f[n].value:null;if(!v('date'))return alert('Data inválida. Use dd/mm/aaaa.');let r;
+  if(editP){r=await sb.from('prescribed_workouts').update({cycle_id:v('cycle_id'),scheduled_date:v('date'),week_number:nm('week_number'),phase:v('phase'),workout_type:v('workout_type'),target_km:nm('km'),target_time:v('time'),target_pace:v('pace'),target_hr_avg:nm('hra'),target_hr_max:nm('hrm'),target_zone:v('zone'),target_rpe:nm('rpe'),notes:v('notes')}).eq('id',editP);if(r.error)return alert(r.error.message);editP=null;await load();return go('plan')}
   if(editId){r=await sb.from('completed_workouts').update({workout_date:v('date'),actual_km:nm('km'),actual_time:v('time'),actual_pace:v('pace'),actual_hr_avg:nm('hra'),actual_hr_max:nm('hrm'),actual_zone:v('zone'),actual_rpe:nm('rpe'),kms_splits:v('splits')?f.splits.value.split(',').map(x=>x.trim()):null,athlete_notes:v('notes'),cycle_id:v('cycle_id'),...(window._route?{route:window._route,source:'gpx'}:{})}).eq('id',editId);if(r.error)return alert(r.error.message);editId=null;await load();return go('hist')}
   if(mode=='presc')r=await sb.from('prescribed_workouts').insert({cycle_id:v('cycle_id'),scheduled_date:v('date'),week_number:nm('week_number'),phase:v('phase'),workout_type:v('workout_type'),
     target_km:nm('km'),target_time:v('time'),target_pace:v('pace'),target_hr_avg:nm('hra'),target_hr_max:nm('hrm'),target_zone:v('zone'),target_rpe:nm('rpe'),notes:v('notes'),created_by:me.id});
@@ -279,7 +286,7 @@ let LM=null;
 function showMap(id){const x=D.done.find(r=>r.id==id);if(!x||!x.route)return;$('mapm').classList.remove('hide');
   $('mapt').textContent=br(x.workout_date)+' · '+k3(x.actual_km)+' km';
   if(LM){LM.remove();LM=null}
-  LM=L.map('map');L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(LM);
+  LM=L.map('map');L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',{subdomains:'abcd',maxZoom:19,attribution:'© OpenStreetMap contributors © CARTO'}).addTo(LM);
   const line=L.polyline(x.route,{color:'#FC4C02',weight:4}).addTo(LM);
   L.circleMarker(x.route[0],{radius:7,color:'#fff',fillColor:'#2ecc71',fillOpacity:1}).addTo(LM).bindTooltip('Início');
   L.circleMarker(x.route.at(-1),{radius:7,color:'#fff',fillColor:'#e74c3c',fillOpacity:1}).addTo(LM).bindTooltip('Fim');
