@@ -128,15 +128,15 @@ function tmed(d){return [5,10,15,18,21,25,28,33,36,42].map(m=>{
     return s.length>=m&&s.slice(0,m).every(Boolean)?s.slice(0,m).reduce((a,b)=>a+b,0):sec(x.actual_time)/(+x.actual_km)*m}).filter(t=>t>0),t=avg(ts);
   return `<div class="kpi"><b>${ts.length?hms(t):'-'}</b><span>${m} km${ts.length?' · pace '+mmss(t/m)+' · '+ts.length+' treino(s)':' · sem treinos'}</span></div>`}).join('')}
 function dash(){
-  const d=D.done.filter(x=>(!fAno||x.workout_date.slice(0,4)==fAno)&&(!fMes||x.workout_date.slice(5,7)==fMes)),km=d.map(x=>+x.actual_km),secs=d.map(x=>sec(x.actual_time)),pc=d.map(x=>sec(x.actual_pace)).filter(Boolean);
+  const d=D.done.filter(x=>(!fAno||x.workout_date.slice(0,4)==fAno)&&(!fMes||x.workout_date.slice(5,7)==fMes)&&(!fProj||(fProj=='__none'?!cyc(x):cyc(x)==fProj))),km=d.map(x=>+x.actual_km),secs=d.map(x=>sec(x.actual_time)),pc=d.map(x=>sec(x.actual_pace)).filter(Boolean);
   const hr=d.map(x=>x.actual_hr_avg).filter(Boolean),rpe=d.map(x=>x.actual_rpe).filter(Boolean);
   const totK=km.reduce((a,b)=>a+b,0),totS=secs.reduce((a,b)=>a+b,0);
-    const K=[['Treinos',d.length],['Pace médio',totK?mmss(totS/totK):'-'],['Melhor pace',pc.length?mmss(Math.min(...pc)):'-'],['Pior pace',pc.length?mmss(Math.max(...pc)):'-'],
+  const K=[['Treinos',d.length],['Pace médio',totK?mmss(totS/totK):'-'],['Melhor pace',pc.length?mmss(Math.min(...pc)):'-'],['Pior pace',pc.length?mmss(Math.max(...pc)):'-'],
     ['Menor dist.',km.length?Math.min(...km).toFixed(3):'-'],['Maior dist.',km.length?Math.max(...km).toFixed(3):'-'],['Média dist.',avg(km).toFixed(3)],
     ['KM totais',totK.toFixed(2)],['Tempo total',hms(totS)],['FC média',hr.length?Math.round(avg(hr))+' bpm':'-'],['RPE médio',rpe.length?avg(rpe).toFixed(1):'-']];
-  const a=D.cycles.find(x=>x.is_active),alvo=a?.target_distance_km||42.195,mx=a?Math.max(0,...D.done.filter(x=>cyc(x)==a.id).map(x=>+x.actual_km)):0;
-  $('t-dash').innerHTML=`<h2 class="dm">Dashboard</h2><div style="display:flex;gap:10px;margin-bottom:12px"><label>Ano<select onchange="fAno=this.value;dash()"><option value="">Todos</option>${[...new Set(D.done.map(x=>x.workout_date.slice(0,4)))].sort().reverse().map(y=>`<option ${y==fAno?'selected':''}>${y}</option>`).join('')}</select></label><label>Mês<select onchange="fMes=this.value;dash()"><option value="">Todos</option>${['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'].map((m,i)=>{const n=String(i+1).padStart(2,'0');return `<option value="${n}" ${n==fMes?'selected':''}>${m}</option>`}).join('')}</select></label></div><div class="grid">${K.map(([l,v])=>`<div class="kpi"><b>${v}</b><span>${l}</span></div>`).join('')}</div>
-  <div class="card" style="margin-top:12px"><span class="mono">Maior distância percorrida${a?' · '+esc(a.title):''}: ${a?mx.toFixed(3)+' / '+alvo+' km':'nenhuma prova ativa'}</span><div class="bar"><i style="width:${Math.min(100,mx/alvo*100)}%"></i></div></div>
+  const a=D.cycles.find(x=>x.is_active),alvo=a?.target_distance_km||42.195,mx=a?Math.max(0,...D.done.filter(x=>cyc(x)==a.id).map(x=>+x.actual_km)):0,prog=alvo?Math.min(100,mx/alvo*100):0;
+  $('t-dash').innerHTML=`<h2 class="dm">Dashboard</h2><div style="display:flex;flex-wrap:wrap;gap:10px;margin-bottom:12px"><label>Ano<select onchange="fAno=this.value;dash()"><option value="">Todos</option>${[...new Set(D.done.map(x=>x.workout_date.slice(0,4)))].sort().reverse().map(y=>`<option ${y==fAno?'selected':''}>${y}</option>`).join('')}</select></label><label>Mês<select onchange="fMes=this.value;dash()"><option value="">Todos</option>${['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'].map((m,i)=>{const n=String(i+1).padStart(2,'0');return `<option value="${n}" ${n==fMes?'selected':''}>${m}</option>`}).join('')}</select></label><label>Nome Projeto<select onchange="fProj=this.value;dash()"><option value="">Todos</option>${[...D.cycles].sort(byRace).map(c=>`<option value="${esc(c.id)}" ${c.id==fProj?'selected':''}>${esc(c.title)}</option>`).join('')}<option value="__none" ${fProj=='__none'?'selected':''}>Sem projeto</option></select></label></div><div class="grid">${K.map(([l,v])=>`<div class="kpi"><b>${v}</b><span>${l}</span></div>`).join('')}</div>
+  <div class="card" style="margin-top:12px"><span class="mono">Maior distância percorrida para${a?' '+esc(a.title):''}: ${a?mx.toFixed(3)+' / '+alvo+' km':'nenhuma prova ativa'}${a?' [ '+prog.toFixed(2)+'% total do projeto ]':''}</span><div class="bar"><i style="width:${prog}%;background:linear-gradient(90deg,hsl(0,80%,45%),hsl(60,80%,45%),hsl(120,80%,45%));background-size:${prog?(10000/prog).toFixed(2):100}% 100%;background-repeat:no-repeat"></i></div></div>
   <h2 class="dm">Tempo médio por distância</h2><div class="grid">${tmed(d)}</div><div class="charts">${cv('c1','Km por treino')}${cv('c2','Pace médio')}${cv('c3','Volume acumulado')}${cv('c4','Km por mês')}${cv('c5','Distribuição por zona (km)')}${cv('c6','RPE e FC média')}</div>`;
   const lb=d.map(x=>br(x.workout_date).slice(0,5));let acc=0;
   chart('c1',{type:'bar',data:{labels:lb,datasets:[{label:'km',data:km,backgroundColor:C.p}]}});
@@ -173,15 +173,15 @@ function ana(){
 /* ---------- Planilha ---------- */
 function plan(){
   const rows=D.pres.map(p=>{const d=D.done.find(x=>x.prescribed_workout_id==p.id);
-    let st='Pendente';if(d){const r=d.actual_km/p.target_km;st=r<.9?'Abaixo':r>1.1?'Acima':'Concluído'}
-    return `<tr><td>${esc(br(p.scheduled_date))}${p.week_number?' (S'+esc(p.week_number)+')':''}</td><td>${esc(p.phase)}</td><td>${esc(p.workout_type)}</td>
-    <td>${esc(k3(p.target_km))} km | ${esc(p.target_pace)} | ${esc(p.target_hr_avg||'-')}/${esc(p.target_hr_max||'-')} | ${esc(p.target_zone)} | RPE ${esc(p.target_rpe||'-')}</td>
-    <td>${d?`${esc(k3(d.actual_km))} km | ${esc(d.actual_pace)} | ${esc(d.actual_hr_avg||'-')}/${esc(d.actual_hr_max||'-')} | ${esc(d.actual_zone)} | RPE ${esc(d.actual_rpe||'-')}`:'-'}</td>
-    <td>${d?(d.actual_km-p.target_km).toFixed(3):'-'}</td><td>${st}</td>
+    let st='Pendente';if(d){const r=p.target_km?d.actual_km/p.target_km:(sec(p.target_time)?sec(d.actual_time)/sec(p.target_time):1);st=r<.9?'Abaixo':r>1.1?'Acima':'Concluído'}
+    return `<tr><td>${esc(br(p.scheduled_date))}${p.week_number?' (S'+esc(p.week_number)+')':''}</td><td>${esc(p.phase)}</td><td>${esc(p.workout_type)}</td><td>${esc(p.target_time||'-')}</td><td>${esc(d?.actual_time||'-')}</td>
+    <td>${p.target_km?esc(k3(p.target_km))+' km':'-'} | ${esc(p.target_pace)} | ${esc(p.target_hr_avg||'-')}/${esc(p.target_hr_max||'-')} | ${esc(p.target_zone)} | RPE ${esc(p.target_rpe||'-')}</td>
+    <td>${d?`${d.actual_km?esc(k3(d.actual_km))+' km':'-'} | ${esc(d.actual_pace)} | ${esc(d.actual_hr_avg||'-')}/${esc(d.actual_hr_max||'-')} | ${esc(d.actual_zone)} | RPE ${esc(d.actual_rpe||'-')}`:'-'}</td>
+    <td>${d&&p.target_km&&d.actual_km?(d.actual_km-p.target_km).toFixed(3):'-'}</td><td>${st}</td><td style="min-width:180px;white-space:pre-wrap">${esc(p.notes||'')}</td>
     <td>${!d?`<button class="btn alt" onclick="linkPres('${esc(p.id)}')">Registrar execução</button>`:''}
     ${isCoach()?`<button class="btn alt" onclick="editPres('${esc(p.id)}')">Editar</button> <button class="btn alt" onclick="delRow('prescribed_workouts','${esc(p.id)}')">Excluir</button>`:''}</td></tr>`}).join('');
   $('t-plan').innerHTML=`<h2>Planilha</h2>${isCoach()?`<button class="btn" onclick="go('new')">+ Prescrever treino</button> <button class="btn alt" onclick="cycleForm()">⚙️ Configurar prova/ciclo</button>`:''}
-  <div id="cyc"></div><div class="card wrap" style="margin-top:12px"><b>Provas e ciclos</b><table><tr><th>Título</th><th>Data</th><th>Distância</th><th>Status</th><th></th></tr>${D.cycles.map(c=>`<tr><td>${esc(c.title)}</td><td>${esc(br(c.race_date))}</td><td>${esc(k3(c.target_distance_km))} km</td><td>${c.is_active?'🟢 Ativa':'🔴 Inativa'}</td><td>${isCoach()?`<button class="btn alt" onclick="cycleForm('${esc(c.id)}')">Editar</button> <button class="btn alt" onclick="toggleCycle('${esc(c.id)}',${!c.is_active})">${c.is_active?'Inativar':'Ativar'}</button> <button class="btn alt" onclick="delCycle('${esc(c.id)}')">Excluir</button>`:''}</td></tr>`).join('')||'<tr><td colspan=5>Nenhuma prova cadastrada.</td></tr>'}</table></div><div class="card wrap" style="margin-top:12px"><table><tr><th>Data</th><th>Fase</th><th>Tipo</th><th>Prescrito (km | pace | FC | zona | RPE)</th><th>Realizado</th><th>Desvio km</th><th>Status</th><th></th></tr>${rows||'<tr><td colspan=8>Nenhum treino prescrito ainda.</td></tr>'}</table></div>`;
+  <div id="cyc"></div><div class="card wrap" style="margin-top:12px"><b>Provas e ciclos</b><table><tr><th>Nome Projeto</th><th>Data da prova</th><th>Distância</th><th>Status</th><th></th></tr>${[...D.cycles].sort(byRace).map(c=>`<tr><td>${esc(c.title)}</td><td>${esc(br(c.race_date))}</td><td>${esc(k3(c.target_distance_km))} km</td><td>${c.is_active?'🟢 Ativa':'🔴 Inativa'}</td><td>${isCoach()?`<button class="btn alt" onclick="cycleForm('${esc(c.id)}')">Editar</button> <button class="btn alt" onclick="toggleCycle('${esc(c.id)}',${!c.is_active})">${c.is_active?'Inativar':'Ativar'}</button> <button class="btn alt" onclick="delCycle('${esc(c.id)}')">Excluir</button>`:''}</td></tr>`).join('')||'<tr><td colspan=5>Nenhuma prova cadastrada.</td></tr>'}</table></div><div class="card wrap" style="margin-top:12px"><table><tr><th>Data</th><th>Fase</th><th>Tipo</th><th>Tempo prescrito</th><th>Tempo realizado</th><th>Prescrito (km | pace | FC | zona | RPE)</th><th>Realizado</th><th>Desvio km</th><th>Status</th><th>Observações do treinador</th><th></th></tr>${rows||'<tr><td colspan=11>Nenhum treino prescrito ainda.</td></tr>'}</table></div>`;
 }
 let cycEdit=null;
 function cycleForm(id){cycEdit=id||null;const c=D.cycles.find(x=>x.id==id)||{};$('cyc').innerHTML=`<form class="card" style="margin-top:12px" onsubmit="saveCycle(event)">
@@ -198,7 +198,8 @@ async function delCycle(id){if(!confirm('Excluir esta prova/ciclo? Os treinos pe
 async function delRow(t,id){if(!confirm('Excluir?'))return;const{error}=await sb.from(t).delete().eq('id',id);if(error)alert(error.message);await load();go(tab)}
 
 /* ---------- Novo treino ---------- */
-let mode='free',linkId=null,editId=null,editP=null,fAno='',fMes='';
+let mode='free',linkId=null,editId=null,editP=null,fAno='',fMes='',fProj='';
+const byRace=(a,b)=>!a.race_date-!b.race_date||(a.race_date<b.race_date?1:a.race_date>b.race_date?-1:0);
 function linkPres(id){mode='link';linkId=id;go('new')}
 function newT(){
   const opts=isCoach()?[['presc','📋 Prescrever treino (meta)'],['free','🏃 Lançar treino realizado']]:[['link','🔗 Vincular a treino prescrito'],['free','🏃 Lançar treino livre']];
@@ -207,7 +208,7 @@ function newT(){
   const pend=D.pres.filter(p=>!D.done.some(x=>x.prescribed_workout_id==p.id));
   $('t-new').innerHTML=`${editP?`<h2>Editar treino prescrito</h2><p><button type="button" class="btn alt" onclick="editP=null;go('plan')">Cancelar edição</button></p>`:editId?`<h2>Editar treino</h2><p><button type="button" class="btn alt" onclick="editId=null;go('hist')">Cancelar edição</button></p>`:`<h2>Novo treino</h2><p>${opts.map(([k,v])=>`<button class="btn ${mode==k?'':'alt'}" onclick="mode='${k}';newT()">${v}</button>`).join(' ')}</p>`}
   <form class="card" id="nf" onsubmit="saveNew(event)">
-  ${mode=='link'?`<label class="full">Treino prescrito<select name="pid" onchange="fillPres(this.value)"><option value="">Escolha…</option>${pend.map(p=>`<option value="${esc(p.id)}" ${p.id==linkId?'selected':''}>${esc(br(p.scheduled_date))} · ${esc(p.workout_type)} ${esc(k3(p.target_km))} km</option>`).join('')}</select></label>`:''}
+  ${mode=='link'?`<label class="full">Treino prescrito<select name="pid" onchange="fillPres(this.value)"><option value="">Escolha…</option>${pend.map(p=>`<option value="${esc(p.id)}" ${p.id==linkId?'selected':''}>${esc(br(p.scheduled_date))} · ${esc(p.workout_type)} ${p.target_km?esc(k3(p.target_km))+' km':esc(p.target_time||'')}</option>`).join('')}</select></label>`:''}
   ${mode=='presc'?`<label>Prova/ciclo<select name="cycle_id"><option value="">Nenhum</option>${D.cycles.map(c=>`<option value="${esc(c.id)}">${esc(c.title)}</option>`).join('')}</select></label>
   <label>Semana<input name="week_number" type="number" min="1"></label>
   <label>Fase<select name="phase">${['Transição','Base','Volume','Específica','Pico','Taper','Ativação','Livre'].map(x=>`<option>${x}</option>`).join('')}</select></label>
@@ -239,7 +240,7 @@ function fillEdit(){const x=D.done.find(r=>r.id==editId),f=$('nf');if(!x)return;
   f.cycle_id.value=cyc(x)||'';f.date.value=br(x.workout_date);f.km.value=k3(x.actual_km);f.time.value=x.actual_time||'';f.pace.value=x.actual_pace||'';
   f.hra.value=x.actual_hr_avg??'';f.hrm.value=x.actual_hr_max??'';f.zone.value=x.actual_zone||'';f.rpe.value=x.actual_rpe??'';
   f.splits.value=(x.kms_splits||[]).join(', ');f.notes.value=x.athlete_notes||''}
-function fillPres(id){linkId=id;const p=D.pres.find(x=>x.id==id);if(!p)return;const f=$('nf');
+function fillPres(id){linkId=id;const p=D.pres.find(x=>x.id==id);const f=$('nf');let n=$('pnote');if(!n&&f.pid){n=document.createElement('div');n.id='pnote';n.className='full card';n.style.whiteSpace='pre-wrap';f.pid.closest('label').after(n)}if(n){n.textContent=p&&p.notes?'Observações do treinador: '+p.notes:'';n.style.display=p&&p.notes?'':'none'}if(!p)return;
   f.cycle_id.value=p.cycle_id||'';f.date.value=br(p.scheduled_date);f.km.value=k3(p.target_km);f.time.value=p.target_time||'';f.pace.value=p.target_pace||'';
   f.hra.value=p.target_hr_avg||'';f.hrm.value=p.target_hr_max||'';f.zone.value=p.target_zone||'';f.rpe.value=p.target_rpe||''}
 function mk(el,t){let v=el.value;
